@@ -1,138 +1,120 @@
-<!DOCTYPE html>
-<html lang="bg">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Асистент — Петър Дънов</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      background: #f4f1ea;
-      color: #222;
-      margin: 0;
-      padding: 20px;
-    }
-    .box {
-      max-width: 720px;
-      margin: 0 auto;
-      background: #fff;
-      border-radius: 12px;
-      padding: 20px;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.08);
-    }
-    h1 {
-      margin-top: 0;
-      font-size: 22px;
-    }
-    #chat {
-      height: 360px;
-      overflow-y: auto;
-      border: 1px solid #e2ddd2;
-      border-radius: 8px;
-      padding: 12px;
-      margin-bottom: 12px;
-      background: #faf8f4;
-    }
-    .msg {
-      margin-bottom: 10px;
-      line-height: 1.5;
-      white-space: pre-wrap;
-    }
-    .user {
-      font-weight: bold;
-      color: #1b4332;
-    }
-    .bot {
-      color: #222;
-    }
-    form {
-      display: flex;
-      gap: 8px;
-    }
-    input {
-      flex: 1;
-      padding: 10px 12px;
-      border: 1px solid #ccc;
-      border-radius: 8px;
-      font-size: 15px;
-    }
-    button {
-      padding: 10px 18px;
-      border: 0;
-      border-radius: 8px;
-      background: #2d6a4f;
-      color: #fff;
-      font-size: 15px;
-      cursor: pointer;
-    }
-  </style>
-</head>
-<body>
-  <div class="box">
-    <h1>Асистент за учението и Паневритмията на Петър Дънов</h1>
-    <div id="chat">
-      <div class="msg bot">Здравейте! Задайте своя въпрос за беседите, лекциите или Паневритмията на Петър Дънов.</div>
-    </div>
-    <form id="form">
-      <input id="input" type="text" placeholder="Напишете въпрос..." required />
-      <button type="submit">Изпрати</button>
-    </form>
-  </div>
+export default {
+  async fetch(request, env) {
+    const corsHeaders = {
+      "Access-Control-Allow-Origin": "https://georgiborislavov.github.io",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type"
+    };
 
-  <script>
-    const WORKER_URL = "https://pdai.infofootballbettips.workers.dev";
-    const chat = document.getElementById("chat");
-    const form = document.getElementById("form");
-    const input = document.getElementById("input");
-    const history = [];
-
-    function addMsg(role, text, cssClass) {
-      const div = document.createElement("div");
-      div.className = "msg " + cssClass;
-      div.textContent = (role === "user" ? "Вие: " : "Асистент: ") + text;
-      chat.appendChild(div);
-      chat.scrollTop = chat.scrollHeight;
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: corsHeaders });
     }
 
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const text = input.value.trim();
-      if (!text) return;
-
-      addMsg("user", text, "user");
-      input.value = "";
-      history.push({ role: "user", text });
-
-      const loadingDiv = document.createElement("div");
-      loadingDiv.className = "msg bot";
-      loadingDiv.textContent = "Асистент: Мисля...";
-      chat.appendChild(loadingDiv);
-
-      try {
-        const res = await fetch(WORKER_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: text, history })
-        });
-        const data = await res.json();
-        loadingDiv.remove();
-
-        if (!res.ok || data.error) {
-          addMsg("assistant", "Грешка: " + (data.error || res.status), "bot");
-          return;
+    if (request.method !== "POST") {
+      return new Response(
+        JSON.stringify({ error: "Използвайте POST заявка." }),
+        {
+          status: 405,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
         }
+      );
+    }
 
-        addMsg("assistant", data.reply, "bot");
-        history.push({ role: "assistant", text: data.reply });
-      } catch (err) {
-        loadingDiv.remove();
-        addMsg("assistant", "Грешка при връзка: " + err.message, "bot");
+    if (!env.GEMINI_API_KEY) {
+      return new Response(
+        JSON.stringify({ error: "Липсва GEMINI_API_KEY в Cloudflare Runtime variables." }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
+        }
+      );
+    }
+
+    try {
+      const body = await request.json();
+      const userMessage = (body.message || "").trim();
+      const history = Array.isArray(body.history) ? body.history : [];
+
+      if (!userMessage) {
+        return new Response(
+          JSON.stringify({ error: "Моля, въведете въпрос." }),
+          {
+            status: 400,
+            headers: { "Content-Type": "application/json", ...corsHeaders }
+          }
+        );
       }
-    });
-  </script>
-</body>
-</html>
-    });
-  </script>
-</body>
-</html>
+
+      const systemInstruction =
+        "Ти си спокоен, добронамерен и задълбочен асистент, посветен на учението, беседите, лекциите и Паневритмията на Петър Дънов (Beinsa Douno). Отговаряй ясно, уважително и на български език, като помагаш с разбиране на идеите, символиката, упражненията и нравствените принципи в словото му, без да претендираш, че си самият Учител.";
+
+      const contents = [];
+
+      for (const item of history.slice(-10)) {
+        if (!item || !item.text) continue;
+        contents.push({
+          role: item.role === "assistant" ? "model" : "user",
+          parts: [{ text: String(item.text) }]
+        });
+      }
+
+      const lastItem = contents[contents.length - 1];
+      if (!lastItem || lastItem.role !== "user" || lastItem.parts[0].text !== userMessage) {
+        contents.push({
+          role: "user",
+          parts: [{ text: userMessage }]
+        });
+      }
+
+      const geminiUrl =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" +
+        encodeURIComponent(env.GEMINI_API_KEY);
+
+      const geminiRes = await fetch(geminiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: systemInstruction }]
+          },
+          contents
+        })
+      });
+
+      const data = await geminiRes.json();
+
+      if (!geminiRes.ok) {
+        const apiError = data?.error?.message || "Грешка при заявката към Gemini API.";
+        return new Response(
+          JSON.stringify({ error: apiError }),
+          {
+            status: geminiRes.status,
+            headers: { "Content-Type": "application/json", ...corsHeaders }
+          }
+        );
+      }
+
+      const replyText =
+        data?.candidates?.[0]?.content?.parts
+          ?.map((part) => part.text || "")
+          .join("")
+          .trim() || "Не успях да формирам отговор.";
+
+      return new Response(
+        JSON.stringify({ reply: replyText }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
+        }
+      );
+    } catch (err) {
+      return new Response(
+        JSON.stringify({ error: "Вътрешна грешка в сървъра: " + err.message }),
+        {
+          status: 500,
+          headers: { "Content-Type": "application/json", ...corsHeaders }
+        }
+      );
+    }
+  }
+};

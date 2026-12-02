@@ -1,205 +1,509 @@
-export default {
-  async fetch(request, env) {
-    const allowedOrigins = [
-      "https://georgiborislavov.github.io",
-      "https://app.site123.com",
-      "http://localhost:3000",
-      "http://127.0.0.1:5500"
-    ];
-
-    const origin = request.headers.get("Origin") || "";
-    const corsOrigin = allowedOrigins.includes(origin)
-      ? origin
-      : "https://georgiborislavov.github.io";
-
-    const corsHeaders = {
-      "Access-Control-Allow-Origin": corsOrigin,
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type"
-    };
-
-    if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: corsHeaders });
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Петър Дънов AI — Попитай Учителя</title>
+  <style>
+    :root {
+      --bg-page: #eef3f8;
+      --bg-card: #ffffff;
+      --blue-main: #2f80ed;
+      --blue-dark: #1d5fbf;
+      --blue-soft: #e7f0fc;
+      --text-main: #1b2a4a;
+      --text-muted: #55657d;
+      --border-soft: #d7e2ef;
     }
 
-    if (request.method !== "POST") {
-      return new Response(
-        JSON.stringify({ success: false, error: "Използвай POST заявка." }),
-        { status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+    * {
+      box-sizing: border-box;
     }
 
-    try {
-      const body = await request.json();
-      const mode = body.mode || "full";
-      const name = body.name || "";
-      const birthDate = body.birthDate || "";
-      const faceImages = Array.isArray(body.faceImages) ? body.faceImages : [];
-      const handImages = Array.isArray(body.handImages) ? body.handImages : [];
-      const question = body.question || "";
-      const currentAnalysis = body.currentAnalysis || "";
-      const dounovMethodology = body.dounovMethodology || "";
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-main);
+    }
 
-      if (!env.GEMINI_API_KEY) {
-        return new Response(
-          JSON.stringify({
-            success: false,
-            error: "Липсва GEMINI_API_KEY в тайните променливи на Cloudflare Worker."
-          }),
-          { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .header h1 {
+      margin: 0 0 8px;
+      font-size: 36px;
+      font-weight: 700;
+      color: #154c9e;
+    }
+
+    .header .subtitle {
+      margin: 0 0 6px;
+      font-size: 13px;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .header .motto {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: #2358a8;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-3 {
+        grid-template-columns: 1fr;
       }
+    }
 
-      let systemInstruction =
-        "Ти си задълбочен асистент за самопознание и анализи по учението на Учителя Петър Дънов (Беинса Дуно). " +
-        "Работи изключително върху нумерология, френология и хиромантия според принципите и духа на учението на Петър Дънов: " +
-        "- Числата като живи сили, качества, вътрешни импулси, уроци и път за развитие. " +
-        "- Формата, пропорциите и чертите на главата и лицето като израз на живи сили, умствени, чувстващи и волеви центрове и вътрешна работа. " +
-        "- Формата на дланта, хълмовете и линиите като отражение на текущото състояние, вътрешните сили и насоки за съзнателна работа. " +
-        "Не използвай външни автори, суеверия или фаталистични предсказания (не определяй продължителност на живота или неизбежна съдба). " +
-        "Прави пълни, обстойни, смислени и добре подредени анализи с практически насоки за самопознание на български език. " +
-        "ВАЖНО ПРАВИЛО ЗА ОФОРМЛЕНИЕ: Пиши само с чист, плавен, литературен текст на абзаци. НИКОГА не използвай Markdown форматиране - забранени са звездички (* или **), диези (#), тирета или точки за списъци в началото на редовете. Разделяй смисловите части само с празен ред и ясни изречения.";
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 6px 20px rgba(29, 95, 191, 0.06);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
 
-      if (dounovMethodology) {
-        systemInstruction += "\n\nДопълнителна методика:\n" + dounovMethodology;
+    .card h2 {
+      margin: 0 0 6px;
+      text-align: center;
+      font-size: 22px;
+      color: #164b9c;
+    }
+
+    .card .card-sub {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .field-group {
+      margin-bottom: 12px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 5px;
+    }
+
+    input[type="text"],
+    input[type="date"],
+    textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      font-size: 14px;
+      color: var(--text-main);
+      background: #f9fbfe;
+    }
+
+    .dropzone {
+      border: 1.5px dashed #9fc0ea;
+      background: #f5f9ff;
+      border-radius: 10px;
+      padding: 18px 12px;
+      text-align: center;
+      cursor: pointer;
+      margin-bottom: 14px;
+      transition: background 0.2s, border-color 0.2s;
+    }
+
+    .dropzone:hover {
+      background: var(--blue-soft);
+      border-color: var(--blue-main);
+    }
+
+    .dropzone .icon {
+      font-size: 24px;
+      color: var(--blue-main);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .dropzone .dz-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #1e4f96;
+    }
+
+    .dropzone .dz-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .file-count {
+      font-size: 12px;
+      color: var(--blue-dark);
+      margin-top: 6px;
+      font-weight: 600;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .btn-blue {
+      width: 100%;
+      border: none;
+      border-radius: 8px;
+      padding: 11px 16px;
+      background: linear-gradient(180deg, #3a89f2 0%, #246fd6 100%);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    .btn-blue:hover {
+      opacity: 0.94;
+    }
+
+    .btn-blue:active {
+      transform: scale(0.99);
+    }
+
+    .full-btn-wrap {
+      display: flex;
+      justify-content: center;
+      margin: 16px 0 24px;
+    }
+
+    .btn-full {
+      min-width: 240px;
+      width: auto;
+      padding: 11px 28px;
+    }
+
+    .result-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 6px 20px rgba(29, 95, 191, 0.06);
+      margin-bottom: 20px;
+      min-height: 120px;
+      line-height: 1.65;
+      font-size: 15px;
+    }
+
+    .result-panel h3 {
+      margin: 0 0 14px;
+      color: #164b9c;
+      font-size: 19px;
+    }
+
+    .result-panel p {
+      margin: 0 0 12px;
+    }
+
+    .result-panel p:last-child {
+      margin-bottom: 0;
+    }
+
+    .ask-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-soft);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 6px 20px rgba(29, 95, 191, 0.06);
+    }
+
+    .ask-box h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      text-transform: uppercase;
+      color: #164b9c;
+    }
+
+    .ask-row {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    @media (max-width: 640px) {
+      .ask-row {
+        flex-direction: column;
+        align-items: stretch;
       }
+    }
 
-      const parts = [];
+    .ask-row input[type="text"] {
+      flex: 1;
+    }
 
-      if (mode === "ask") {
-        if (!String(question).trim()) {
-          return new Response(
-            JSON.stringify({ success: false, error: "Напиши въпрос в Попитай Учителя." }),
-            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-          );
-        }
+    .ask-row .btn-blue {
+      width: auto;
+      min-width: 150px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>Петър Дънов AI</h1>
+      <p class="subtitle">Изкуствен интелект, базиран на учението на Учителя Беинса Дуно</p>
+      <p class="motto">Опознай себе си – Попитай Учителя</p>
+    </div>
 
-        const askPrompt = [
-          "Режим: Попитай Учителя (пълно и задълбочено разяснение).",
-          "Име: " + (name || "не е посочено"),
-          "Рождена дата: " + (birthDate || "не е посочена"),
-          currentAnalysis
-            ? "Текущ анализ на екрана:\n" + currentAnalysis.slice(0, 3500)
-            : "Няма предходен анализ на екрана.",
-          "Въпрос на потребителя: " + question
-        ].join("\n\n");
+    <div class="grid-3">
+      <div class="card">
+        <div>
+          <h2>Нумерология</h2>
+          <div class="card-sub">Име и фамилия</div>
 
-        parts.push({ text: askPrompt });
-      } else {
-        const modeLabels = {
-          numerology: "Нумерология (подробен анализ на числата, качествата и вътрешните задачи)",
-          phrenology: "Френология (подробен анализ по снимки на главата/лицето и принципите на Учителя)",
-          chiromancy: "Хиромантия (подробен анализ по снимки на дланта и принципите на Учителя)",
-          full: "Цялостен анализ (обстоен синтез от Нумерология, Френология и Хиромантия)"
+          <div class="field-group">
+            <label for="nameInput">Име и фамилия</label>
+            <input id="nameInput" type="text" placeholder="напр. Иван Петров" />
+          </div>
+
+          <div class="field-group">
+            <label for="birthDateInput">Дата на раждане</label>
+            <input id="birthDateInput" type="date" />
+          </div>
+        </div>
+
+        <button id="btnNumerology" class="btn-blue" type="button">Анализирай</button>
+      </div>
+
+      <div class="card">
+        <div>
+          <h2>Френология</h2>
+          <div class="card-sub">Снимки на главата</div>
+
+          <label class="dropzone" for="faceInput">
+            <span class="icon">+</span>
+            <div class="dz-title">Прикачи снимки</div>
+            <div class="dz-hint">JPG, PNG или WEBP (до 3 файла)</div>
+            <div id="faceCount" class="file-count"></div>
+          </label>
+          <input id="faceInput" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+        </div>
+
+        <button id="btnPhrenology" class="btn-blue" type="button">Анализирай</button>
+      </div>
+
+      <div class="card">
+        <div>
+          <h2>Хиромантия</h2>
+          <div class="card-sub">Снимки на дланта</div>
+
+          <label class="dropzone" for="handInput">
+            <span class="icon">+</span>
+            <div class="dz-title">Прикачи снимки</div>
+            <div class="dz-hint">JPG, PNG или WEBP (до 3 файла)</div>
+            <div id="handCount" class="file-count"></div>
+          </label>
+          <input id="handInput" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+        </div>
+
+        <button id="btnChiromancy" class="btn-blue" type="button">Анализирай</button>
+      </div>
+    </div>
+
+    <div class="full-btn-wrap">
+      <button id="btnFullAnalysis" class="btn-blue btn-full" type="button">Цялостен анализ</button>
+    </div>
+
+    <div id="resultBox" class="result-panel" data-latest-analysis="">
+      <h3>Резултат от анализа</h3>
+      <p>Избери анализ или задай въпрос в „Попитай Учителя“.</p>
+    </div>
+
+    <div class="ask-box">
+      <h2>Попитай Учителя</h2>
+      <div class="ask-row">
+        <input
+          id="questionInput"
+          type="text"
+          placeholder="Задай въпрос към Учителя върху анализа или самопознанието..."
+        />
+        <button id="btnAskTeacher" class="btn-blue" type="button">Попитай</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const WORKER_URL = "https://pdai.infofootballbettips.workers.dev";
+
+    function updateFileLabel(inputEl, labelEl) {
+      if (!inputEl || !labelEl) return;
+      const count = inputEl.files ? inputEl.files.length : 0;
+      labelEl.textContent = count > 0 ? `Избрани снимки: ${count}` : "";
+    }
+
+    document.getElementById("faceInput")?.addEventListener("change", (e) => {
+      updateFileLabel(e.target, document.getElementById("faceCount"));
+    });
+
+    document.getElementById("handInput")?.addEventListener("change", (e) => {
+      updateFileLabel(e.target, document.getElementById("handCount"));
+    });
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const base64 = result.split(",")[1] || "";
+          resolve({
+            base64,
+            mimeType: file.type || "image/jpeg",
+          });
         };
-
-        const analysisPrompt = [
-          "Режим: " + (modeLabels[mode] || modeLabels.full),
-          "Име и фамилия: " + (name || "не е посочено"),
-          "Дата на раждане: " + (birthDate || "не е посочена"),
-          "Направи пълен, задълбочен и структуриран анализ по зададения режим, без да го съкращаваш. Пиши на чисти абзаци без звездички и списъци."
-        ].join("\n");
-
-        parts.push({ text: analysisPrompt });
-
-        const includeFace = mode === "phrenology" || mode === "full";
-        const includeHand = mode === "chiromancy" || mode === "full";
-
-        if (includeFace) {
-          for (const img of faceImages) {
-            if (img && img.base64 && img.mimeType) {
-              parts.push({
-                inlineData: {
-                  mimeType: img.mimeType,
-                  data: img.base64
-                }
-              });
-            }
-          }
-        }
-
-        if (includeHand) {
-          for (const img of handImages) {
-            if (img && img.base64 && img.mimeType) {
-              parts.push({
-                inlineData: {
-                  mimeType: img.mimeType,
-                  data: img.base64
-                }
-              });
-            }
-          }
-        }
-      }
-
-      const modelName = "gemini-3.5-flash-lite";
-      const geminiResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "x-goog-api-key": env.GEMINI_API_KEY
-          },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: systemInstruction }]
-            },
-            generationConfig: {
-              temperature: 0.7,
-              maxOutputTokens: 4096
-            },
-            contents: [
-              {
-                role: "user",
-                parts: parts
-              }
-            ]
-          })
-        }
-      );
-
-      const data = await geminiResponse.json();
-
-      if (!geminiResponse.ok) {
-        return new Response(
-          JSON.stringify({
-            success: false,
-            error: (data && data.error && data.error.message) || "Грешка при заявката към Gemini API."
-          }),
-          { status: geminiResponse.status, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-        );
-      }
-
-      const candidateParts =
-        (data &&
-          data.candidates &&
-          data.candidates[0] &&
-          data.candidates[0].content &&
-          data.candidates[0].content.parts) ||
-        [];
-      const answerText =
-        candidateParts
-          .map((p) => (p && p.text) || "")
-          .join("\n")
-          .trim() || "Няма върнат текст от модела.";
-
-      return new Response(
-        JSON.stringify({
-          success: true,
-          mode: mode,
-          result: answerText
-        }),
-        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    } catch (err) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          error: (err && err.message) || "Вътрешна грешка във Worker-а."
-        }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
     }
-  }
-};
+
+    async function filesToPayloads(inputElement) {
+      if (!inputElement || !inputElement.files || inputElement.files.length === 0) {
+        return [];
+      }
+      const files = Array.from(inputElement.files).slice(0, 3);
+      return Promise.all(files.map(fileToBase64));
+    }
+
+    function formatCleanParagraphs(rawText) {
+      const cleaned = String(rawText || "")
+        .replace(/\*\*/g, "")
+        .replace(/\*/g, "")
+        .replace(/^#+\s*/gm, "")
+        .replace(/^\s*[-•·]\s+/gm, "")
+        .trim();
+
+      return cleaned
+        .split(/\n+/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0)
+        .map((line) => `<p>${line}</p>`)
+        .join("");
+    }
+
+    function setResultOutput(title, text) {
+      const resultBox = document.getElementById("resultBox");
+      if (!resultBox) return;
+      resultBox.dataset.latestAnalysis = text;
+      resultBox.innerHTML = `
+        <h3>${title}</h3>
+        <div>${formatCleanParagraphs(text)}</div>
+      `;
+    }
+
+    function appendToResultOutput(title, text) {
+      const resultBox = document.getElementById("resultBox");
+      if (!resultBox) return;
+      const current = resultBox.dataset.latestAnalysis || "";
+      resultBox.dataset.latestAnalysis = current ? `${current}\n\n${title}:\n${text}` : text;
+
+      const block = document.createElement("div");
+      block.innerHTML = `
+        <hr style="border:0;border-top:1px solid #d7e2ef;margin:18px 0;">
+        <h3>${title}</h3>
+        <div>${formatCleanParagraphs(text)}</div>
+      `;
+      resultBox.appendChild(block);
+    }
+
+    async function runAnalysis(mode) {
+      const name = document.getElementById("nameInput")?.value.trim() || "";
+      const birthDate = document.getElementById("birthDateInput")?.value.trim() || "";
+      const faceInput = document.getElementById("faceInput");
+      const handInput = document.getElementById("handInput");
+      const questionInput = document.getElementById("questionInput");
+      const resultBox = document.getElementById("resultBox");
+
+      const titles = {
+        numerology: "Нумерология",
+        phrenology: "Френология",
+        chiromancy: "Хиромантия",
+        full: "Цялостен анализ",
+        ask: "Попитай Учителя",
+      };
+
+      if (resultBox && mode !== "ask") {
+        resultBox.innerHTML = `<h3>${titles[mode]}</h3><p>Извършва се анализ...</p>`;
+      } else if (resultBox && mode === "ask") {
+        const loading = document.createElement("p");
+        loading.id = "askLoading";
+        loading.textContent = "Учителят обмисля отговора...";
+        resultBox.appendChild(loading);
+      }
+
+      try {
+        const faceImages = await filesToPayloads(faceInput);
+        const handImages = await filesToPayloads(handInput);
+        const question = questionInput ? questionInput.value.trim() : "";
+
+        const response = await fetch(WORKER_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mode,
+            name,
+            birthDate,
+            faceImages,
+            handImages,
+            question,
+            currentAnalysis: resultBox ? resultBox.dataset.latestAnalysis || "" : "",
+          }),
+        });
+
+        const data = await response.json();
+        document.getElementById("askLoading")?.remove();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "Грешка при връзката със сървъра.");
+        }
+
+        if (mode === "ask") {
+          appendToResultOutput(`Въпрос: ${question}`, data.result);
+          if (questionInput) questionInput.value = "";
+        } else {
+          setResultOutput(titles[mode] || "Анализ", data.result);
+        }
+      } catch (err) {
+        document.getElementById("askLoading")?.remove();
+        setResultOutput("Грешка", err.message);
+      }
+    }
+
+    document.getElementById("btnNumerology")?.addEventListener("click", () => runAnalysis("numerology"));
+    document.getElementById("btnPhrenology")?.addEventListener("click", () => runAnalysis("phrenology"));
+    document.getElementById("btnChiromancy")?.addEventListener("click", () => runAnalysis("chiromancy"));
+    document.getElementById("btnFullAnalysis")?.addEventListener("click", () => runAnalysis("full"));
+    document.getElementById("btnAskTeacher")?.addEventListener("click", () => runAnalysis("ask"));
+  </script>
+</body>
+</html>
